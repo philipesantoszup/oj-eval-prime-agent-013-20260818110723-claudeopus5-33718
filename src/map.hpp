@@ -1,6 +1,6 @@
 /**
-* implement a container like std::map
-*/
+ * implement a container like std::map
+ */
 #ifndef SJTU_MAP_HPP
 #define SJTU_MAP_HPP
 
@@ -13,209 +13,510 @@
 namespace sjtu {
 
 template<
-   class Key,
-   class T,
-   class Compare = std::less <Key>
-   > class map {
-  public:
-   /**
-  * the internal type of data.
-  * it should have a default constructor, a copy constructor.
-  * You can use sjtu::map as value_type by typedef.
-    */
-   typedef pair<const Key, T> value_type;
-   /**
-  * see BidirectionalIterator at CppReference for help.
-  *
-  * if there is anything wrong throw invalid_iterator.
-  *     like it = map.begin(); --it;
-  *       or it = map.end(); ++end();
-    */
-   class const_iterator;
-   class iterator {
-      private:
-       /**
-    * TODO add data members
-    *   just add whatever you want.
-        */
-      public:
-       iterator() {
-           // TODO
-       }
+    class Key,
+    class T,
+    class Compare = std::less<Key>
+> class map {
+   public:
+    typedef pair<const Key, T> value_type;
 
-       iterator(const iterator &other) {
-           // TODO
-       }
+   private:
+    struct Node {
+        value_type data;
+        Node *left, *right, *parent;
+        int height;
+        Node(const value_type &v, Node *p)
+            : data(v), left(nullptr), right(nullptr), parent(p), height(1) {}
+        Node(const Key &k, const T &v, Node *p)
+            : data(k, v), left(nullptr), right(nullptr), parent(p), height(1) {}
+    };
 
-       /**
-    * TODO iter++
-        */
-       iterator operator++(int) {}
+    Node *root;
+    size_t siz;
+    Compare cmp;
 
-       /**
-    * TODO ++iter
-        */
-       iterator &operator++() {}
+    static int h(Node *n) { return n ? n->height : 0; }
+    static void upd(Node *n) {
+        int a = h(n->left), b = h(n->right);
+        n->height = (a > b ? a : b) + 1;
+    }
 
-       /**
-    * TODO iter--
-        */
-       iterator operator--(int) {}
+    Node *rotateRight(Node *y) {
+        Node *x = y->left;
+        y->left = x->right;
+        if (x->right) x->right->parent = y;
+        x->parent = y->parent;
+        if (y->parent) {
+            if (y->parent->left == y) y->parent->left = x;
+            else y->parent->right = x;
+        } else root = x;
+        x->right = y;
+        y->parent = x;
+        upd(y);
+        upd(x);
+        return x;
+    }
 
-       /**
-    * TODO --iter
-        */
-       iterator &operator--() {}
+    Node *rotateLeft(Node *y) {
+        Node *x = y->right;
+        y->right = x->left;
+        if (x->left) x->left->parent = y;
+        x->parent = y->parent;
+        if (y->parent) {
+            if (y->parent->left == y) y->parent->left = x;
+            else y->parent->right = x;
+        } else root = x;
+        x->left = y;
+        y->parent = x;
+        upd(y);
+        upd(x);
+        return x;
+    }
 
-       /**
-    * a operator to check whether two iterators are same (pointing to the same memory).
-        */
-       value_type &operator*() const {}
+    void fixUp(Node *n) {
+        while (n) {
+            upd(n);
+            int bf = h(n->left) - h(n->right);
+            if (bf > 1) {
+                if (h(n->left->left) >= h(n->left->right)) n = rotateRight(n);
+                else { rotateLeft(n->left); n = rotateRight(n); }
+            } else if (bf < -1) {
+                if (h(n->right->right) >= h(n->right->left)) n = rotateLeft(n);
+                else { rotateRight(n->right); n = rotateLeft(n); }
+            }
+            n = n->parent;
+        }
+    }
 
-       bool operator==(const iterator &rhs) const {}
+    // swap positions of two nodes in the tree (b may be a descendant of a)
+    void swapNode(Node *a, Node *b) {
+        if (a == b) return;
+        if (a->parent == b) { swapNode(b, a); return; }
+        Node *ap = a->parent, *al = a->left, *ar = a->right;
+        Node *bp = b->parent, *bl = b->left, *br = b->right;
+        int t = a->height; a->height = b->height; b->height = t;
 
-       bool operator==(const const_iterator &rhs) const {}
+        b->parent = ap;
+        if (ap) {
+            if (ap->left == a) ap->left = b; else ap->right = b;
+        } else root = b;
 
-       /**
-    * some other operator for iterator.
-        */
-       bool operator!=(const iterator &rhs) const {}
+        if (bp == a) {
+            if (al == b) {
+                b->left = a;
+                b->right = ar;
+                if (ar) ar->parent = b;
+            } else {
+                b->right = a;
+                b->left = al;
+                if (al) al->parent = b;
+            }
+            a->parent = b;
+        } else {
+            b->left = al;
+            if (al) al->parent = b;
+            b->right = ar;
+            if (ar) ar->parent = b;
+            a->parent = bp;
+            if (bp) {
+                if (bp->left == b) bp->left = a; else bp->right = a;
+            }
+        }
+        a->left = bl;
+        if (bl) bl->parent = a;
+        a->right = br;
+        if (br) br->parent = a;
+    }
 
-       bool operator!=(const const_iterator &rhs) const {}
+    void eraseNode(Node *z) {
+        if (z->left && z->right) {
+            Node *y = z->right;
+            while (y->left) y = y->left;
+            swapNode(z, y);
+        }
+        Node *child = z->left ? z->left : z->right;
+        Node *p = z->parent;
+        if (child) child->parent = p;
+        if (!p) root = child;
+        else if (p->left == z) p->left = child;
+        else p->right = child;
+        delete z;
+        --siz;
+        fixUp(p);
+    }
 
-       /**
-    * for the support of it->first.
-    * See <http://kelvinh.github.io/blog/2013/11/20/overloading-of-member-access-operator-dash-greater-than-symbol-in-cpp/> for help.
-        */
-       value_type *operator->() const
-           noexcept {}
-   };
-   class const_iterator {
-       // it should has similar member method as iterator.
-       //  and it should be able to construct from an iterator.
-      private:
-       // data members.
-      public:
-       const_iterator() {
-           // TODO
-       }
+    void destroy(Node *n) {
+        while (n) {
+            destroy(n->left);
+            Node *r = n->right;
+            delete n;
+            n = r;
+        }
+    }
 
-       const_iterator(const const_iterator &other) {
-           // TODO
-       }
+    Node *cloneTree(Node *n, Node *p) {
+        if (!n) return nullptr;
+        Node *cur = new Node(n->data, p);
+        cur->height = n->height;
+        try {
+            cur->left = cloneTree(n->left, cur);
+            cur->right = cloneTree(n->right, cur);
+        } catch (...) {
+            destroy(cur->left);
+            destroy(cur->right);
+            delete cur;
+            throw;
+        }
+        return cur;
+    }
 
-       const_iterator(const iterator &other) {
-           // TODO
-       }
-       // And other methods in iterator.
-       // And other methods in iterator.
-       // And other methods in iterator.
-   };
+    Node *findNode(const Key &key) const {
+        Node *cur = root;
+        while (cur) {
+            if (cmp(key, cur->data.first)) cur = cur->left;
+            else if (cmp(cur->data.first, key)) cur = cur->right;
+            else return cur;
+        }
+        return nullptr;
+    }
 
-   /**
-  * TODO two constructors
-    */
-   map() {}
+    Node *minNode() const {
+        if (!root) return nullptr;
+        Node *cur = root;
+        while (cur->left) cur = cur->left;
+        return cur;
+    }
 
-   map(const map &other) {}
+    Node *maxNode() const {
+        if (!root) return nullptr;
+        Node *cur = root;
+        while (cur->right) cur = cur->right;
+        return cur;
+    }
 
-   /**
-  * TODO assignment operator
-    */
-   map &operator=(const map &other) {}
+    static Node *nextNode(Node *n) {
+        if (n->right) {
+            n = n->right;
+            while (n->left) n = n->left;
+            return n;
+        }
+        while (n->parent && n->parent->right == n) n = n->parent;
+        return n->parent;  // may be nullptr => end
+    }
 
-   /**
-  * TODO Destructors
-    */
-   ~map() {}
+    static Node *prevNode(Node *n) {
+        if (n->left) {
+            n = n->left;
+            while (n->right) n = n->right;
+            return n;
+        }
+        while (n->parent && n->parent->left == n) n = n->parent;
+        return n->parent;  // may be nullptr => before begin
+    }
 
-   /**
-  * TODO
-  * access specified element with bounds checking
-  * Returns a reference to the mapped value of the element with key equivalent to key.
-  * If no such element exists, an exception of type `index_out_of_bound'
-    */
-   T &at(const Key &key) {}
+    // insert helper: returns node and whether inserted
+    pair<Node *, bool> insertNode(const value_type &value) {
+        if (!root) {
+            root = new Node(value, nullptr);
+            siz = 1;
+            return pair<Node *, bool>(root, true);
+        }
+        Node *cur = root;
+        while (true) {
+            if (cmp(value.first, cur->data.first)) {
+                if (cur->left) cur = cur->left;
+                else {
+                    Node *nn = new Node(value, cur);
+                    cur->left = nn;
+                    ++siz;
+                    fixUp(cur);
+                    return pair<Node *, bool>(nn, true);
+                }
+            } else if (cmp(cur->data.first, value.first)) {
+                if (cur->right) cur = cur->right;
+                else {
+                    Node *nn = new Node(value, cur);
+                    cur->right = nn;
+                    ++siz;
+                    fixUp(cur);
+                    return pair<Node *, bool>(nn, true);
+                }
+            } else {
+                return pair<Node *, bool>(cur, false);
+            }
+        }
+    }
 
-   const T &at(const Key &key) const {}
+    Node *insertDefault(const Key &key) {
+        if (!root) {
+            root = new Node(key, T(), nullptr);
+            siz = 1;
+            return root;
+        }
+        Node *cur = root;
+        while (true) {
+            if (cmp(key, cur->data.first)) {
+                if (cur->left) cur = cur->left;
+                else {
+                    Node *nn = new Node(key, T(), cur);
+                    cur->left = nn;
+                    ++siz;
+                    fixUp(cur);
+                    return nn;
+                }
+            } else if (cmp(cur->data.first, key)) {
+                if (cur->right) cur = cur->right;
+                else {
+                    Node *nn = new Node(key, T(), cur);
+                    cur->right = nn;
+                    ++siz;
+                    fixUp(cur);
+                    return nn;
+                }
+            } else return cur;
+        }
+    }
 
-   /**
-  * TODO
-  * access specified element
-  * Returns a reference to the value that is mapped to a key equivalent to key,
-  *   performing an insertion if such key does not already exist.
-    */
-   T &operator[](const Key &key) {}
+   public:
+    class const_iterator;
 
-   /**
-  * behave like at() throw index_out_of_bound if such key does not exist.
-    */
-   const T &operator[](const Key &key) const {}
+    class iterator {
+        friend class map;
+        friend class const_iterator;
 
-   /**
-  * return a iterator to the beginning
-    */
-   iterator begin() {}
+       private:
+        map *mp;
+        Node *nd;   // nullptr means end()
 
-   const_iterator cbegin() const {}
+       public:
+        typedef pair<const Key, T> value_type;
+        typedef ptrdiff_t difference_type;
+        typedef value_type *pointer;
+        typedef value_type &reference;
 
-   /**
-  * return a iterator to the end
-  * in fact, it returns past-the-end.
-    */
-   iterator end() {}
+        iterator() : mp(nullptr), nd(nullptr) {}
+        iterator(map *m, Node *n) : mp(m), nd(n) {}
+        iterator(const iterator &other) : mp(other.mp), nd(other.nd) {}
 
-   const_iterator cend() const {}
+        iterator operator++(int) {
+            iterator tmp = *this;
+            ++(*this);
+            return tmp;
+        }
 
-   /**
-  * checks whether the container is empty
-  * return true if empty, otherwise false.
-    */
-   bool empty() const {}
+        iterator &operator++() {
+            if (!mp || !nd) throw invalid_iterator();
+            nd = map::nextNode(nd);
+            return *this;
+        }
 
-   /**
-  * returns the number of elements.
-    */
-   size_t size() const {}
+        iterator operator--(int) {
+            iterator tmp = *this;
+            --(*this);
+            return tmp;
+        }
 
-   /**
-  * clears the contents
-    */
-   void clear() {}
+        iterator &operator--() {
+            if (!mp) throw invalid_iterator();
+            if (!nd) {
+                Node *m = mp->maxNode();
+                if (!m) throw invalid_iterator();
+                nd = m;
+                return *this;
+            }
+            Node *p = map::prevNode(nd);
+            if (!p) throw invalid_iterator();
+            nd = p;
+            return *this;
+        }
 
-   /**
-  * insert an element.
-  * return a pair, the first of the pair is
-  *   the iterator to the new element (or the element that prevented the insertion),
-  *   the second one is true if insert successfully, or false.
-    */
-   pair<iterator, bool> insert(const value_type &value) {}
+        value_type &operator*() const {
+            if (!nd) throw invalid_iterator();
+            return nd->data;
+        }
 
-   /**
-  * erase the element at pos.
-  *
-  * throw if pos pointed to a bad element (pos == this->end() || pos points an element out of this)
-    */
-   void erase(iterator pos) {}
+        value_type *operator->() const noexcept {
+            return &(nd->data);
+        }
 
-   /**
-  * Returns the number of elements with key
-  *   that compares equivalent to the specified argument,
-  *   which is either 1 or 0
-  *     since this container does not allow duplicates.
-  * The default method of check the equivalence is !(a < b || b > a)
-    */
-   size_t count(const Key &key) const {}
+        bool operator==(const iterator &rhs) const {
+            return mp == rhs.mp && nd == rhs.nd;
+        }
 
-   /**
-  * Finds an element with key equivalent to key.
-  * key value of the element to search for.
-  * Iterator to an element with key equivalent to key.
-  *   If no such element is found, past-the-end (see end()) iterator is returned.
-    */
-   iterator find(const Key &key) {}
+        bool operator==(const const_iterator &rhs) const {
+            return mp == rhs.mp && nd == rhs.nd;
+        }
 
-   const_iterator find(const Key &key) const {}
+        bool operator!=(const iterator &rhs) const {
+            return !(*this == rhs);
+        }
+
+        bool operator!=(const const_iterator &rhs) const {
+            return !(*this == rhs);
+        }
+    };
+
+    class const_iterator {
+        friend class map;
+        friend class iterator;
+
+       private:
+        const map *mp;
+        Node *nd;
+
+       public:
+        typedef pair<const Key, T> value_type;
+        typedef ptrdiff_t difference_type;
+        typedef const value_type *pointer;
+        typedef const value_type &reference;
+
+        const_iterator() : mp(nullptr), nd(nullptr) {}
+        const_iterator(const map *m, Node *n) : mp(m), nd(n) {}
+        const_iterator(const const_iterator &other) : mp(other.mp), nd(other.nd) {}
+        const_iterator(const iterator &other) : mp(other.mp), nd(other.nd) {}
+
+        const_iterator operator++(int) {
+            const_iterator tmp = *this;
+            ++(*this);
+            return tmp;
+        }
+
+        const_iterator &operator++() {
+            if (!mp || !nd) throw invalid_iterator();
+            nd = map::nextNode(nd);
+            return *this;
+        }
+
+        const_iterator operator--(int) {
+            const_iterator tmp = *this;
+            --(*this);
+            return tmp;
+        }
+
+        const_iterator &operator--() {
+            if (!mp) throw invalid_iterator();
+            if (!nd) {
+                Node *m = mp->maxNode();
+                if (!m) throw invalid_iterator();
+                nd = m;
+                return *this;
+            }
+            Node *p = map::prevNode(nd);
+            if (!p) throw invalid_iterator();
+            nd = p;
+            return *this;
+        }
+
+        const value_type &operator*() const {
+            if (!nd) throw invalid_iterator();
+            return nd->data;
+        }
+
+        const value_type *operator->() const noexcept {
+            return &(nd->data);
+        }
+
+        bool operator==(const const_iterator &rhs) const {
+            return mp == rhs.mp && nd == rhs.nd;
+        }
+
+        bool operator==(const iterator &rhs) const {
+            return mp == rhs.mp && nd == rhs.nd;
+        }
+
+        bool operator!=(const const_iterator &rhs) const {
+            return !(*this == rhs);
+        }
+
+        bool operator!=(const iterator &rhs) const {
+            return !(*this == rhs);
+        }
+    };
+
+    map() : root(nullptr), siz(0), cmp() {}
+
+    map(const map &other) : root(nullptr), siz(0), cmp(other.cmp) {
+        root = cloneTree(other.root, nullptr);
+        siz = other.siz;
+    }
+
+    map &operator=(const map &other) {
+        if (this == &other) return *this;
+        Node *newRoot = cloneTree(other.root, nullptr);
+        destroy(root);
+        root = newRoot;
+        siz = other.siz;
+        cmp = other.cmp;
+        return *this;
+    }
+
+    ~map() {
+        destroy(root);
+        root = nullptr;
+        siz = 0;
+    }
+
+    T &at(const Key &key) {
+        Node *n = findNode(key);
+        if (!n) throw index_out_of_bound();
+        return n->data.second;
+    }
+
+    const T &at(const Key &key) const {
+        Node *n = findNode(key);
+        if (!n) throw index_out_of_bound();
+        return n->data.second;
+    }
+
+    T &operator[](const Key &key) {
+        return insertDefault(key)->data.second;
+    }
+
+    const T &operator[](const Key &key) const {
+        Node *n = findNode(key);
+        if (!n) throw index_out_of_bound();
+        return n->data.second;
+    }
+
+    iterator begin() { return iterator(this, minNode()); }
+
+    const_iterator cbegin() const { return const_iterator(this, minNode()); }
+
+    iterator end() { return iterator(this, nullptr); }
+
+    const_iterator cend() const { return const_iterator(this, nullptr); }
+
+    bool empty() const { return siz == 0; }
+
+    size_t size() const { return siz; }
+
+    void clear() {
+        destroy(root);
+        root = nullptr;
+        siz = 0;
+    }
+
+    pair<iterator, bool> insert(const value_type &value) {
+        pair<Node *, bool> res = insertNode(value);
+        return pair<iterator, bool>(iterator(this, res.first), res.second);
+    }
+
+    void erase(iterator pos) {
+        if (pos.mp != this || pos.nd == nullptr) throw invalid_iterator();
+        eraseNode(pos.nd);
+    }
+
+    size_t count(const Key &key) const {
+        return findNode(key) ? 1 : 0;
+    }
+
+    iterator find(const Key &key) {
+        return iterator(this, findNode(key));
+    }
+
+    const_iterator find(const Key &key) const {
+        return const_iterator(this, findNode(key));
+    }
 };
 
 }
