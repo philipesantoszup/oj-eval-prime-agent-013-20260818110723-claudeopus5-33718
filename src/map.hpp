@@ -32,6 +32,7 @@ template<
     };
 
     Node *root;
+    Node *leftmost, *rightmost;   // cached min / max for O(1) begin() and --end()
     size_t siz;
     Compare cmp;
 
@@ -129,6 +130,8 @@ template<
     }
 
     void eraseNode(Node *z) {
+        if (z == leftmost) leftmost = nextNode(z);
+        if (z == rightmost) rightmost = prevNode(z);
         if (z->left && z->right) {
             Node *y = z->right;
             while (y->left) y = y->left;
@@ -180,18 +183,19 @@ template<
         return nullptr;
     }
 
-    Node *minNode() const {
-        if (!root) return nullptr;
+    Node *minNode() const { return leftmost; }
+
+    Node *maxNode() const { return rightmost; }
+
+    void refreshCache() {
+        leftmost = rightmost = nullptr;
+        if (!root) return;
         Node *cur = root;
         while (cur->left) cur = cur->left;
-        return cur;
-    }
-
-    Node *maxNode() const {
-        if (!root) return nullptr;
-        Node *cur = root;
+        leftmost = cur;
+        cur = root;
         while (cur->right) cur = cur->right;
-        return cur;
+        rightmost = cur;
     }
 
     static Node *nextNode(Node *n) {
@@ -218,6 +222,7 @@ template<
     pair<Node *, bool> insertNode(const value_type &value) {
         if (!root) {
             root = new Node(value, nullptr);
+            leftmost = rightmost = root;
             siz = 1;
             return pair<Node *, bool>(root, true);
         }
@@ -228,6 +233,7 @@ template<
                 else {
                     Node *nn = new Node(value, cur);
                     cur->left = nn;
+                    if (cur == leftmost) leftmost = nn;
                     ++siz;
                     fixUp(cur);
                     return pair<Node *, bool>(nn, true);
@@ -237,6 +243,7 @@ template<
                 else {
                     Node *nn = new Node(value, cur);
                     cur->right = nn;
+                    if (cur == rightmost) rightmost = nn;
                     ++siz;
                     fixUp(cur);
                     return pair<Node *, bool>(nn, true);
@@ -250,6 +257,7 @@ template<
     Node *insertDefault(const Key &key) {
         if (!root) {
             root = new Node(key, T(), nullptr);
+            leftmost = rightmost = root;
             siz = 1;
             return root;
         }
@@ -260,6 +268,7 @@ template<
                 else {
                     Node *nn = new Node(key, T(), cur);
                     cur->left = nn;
+                    if (cur == leftmost) leftmost = nn;
                     ++siz;
                     fixUp(cur);
                     return nn;
@@ -269,6 +278,7 @@ template<
                 else {
                     Node *nn = new Node(key, T(), cur);
                     cur->right = nn;
+                    if (cur == rightmost) rightmost = nn;
                     ++siz;
                     fixUp(cur);
                     return nn;
@@ -433,11 +443,13 @@ template<
         }
     };
 
-    map() : root(nullptr), siz(0), cmp() {}
+    map() : root(nullptr), leftmost(nullptr), rightmost(nullptr), siz(0), cmp() {}
 
-    map(const map &other) : root(nullptr), siz(0), cmp(other.cmp) {
+    map(const map &other)
+        : root(nullptr), leftmost(nullptr), rightmost(nullptr), siz(0), cmp(other.cmp) {
         root = cloneTree(other.root, nullptr);
         siz = other.siz;
+        refreshCache();
     }
 
     map &operator=(const map &other) {
@@ -447,12 +459,14 @@ template<
         root = newRoot;
         siz = other.siz;
         cmp = other.cmp;
+        refreshCache();
         return *this;
     }
 
     ~map() {
         destroy(root);
         root = nullptr;
+        leftmost = rightmost = nullptr;
         siz = 0;
     }
 
@@ -493,6 +507,7 @@ template<
     void clear() {
         destroy(root);
         root = nullptr;
+        leftmost = rightmost = nullptr;
         siz = 0;
     }
 
